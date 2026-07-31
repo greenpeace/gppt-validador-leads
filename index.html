@@ -211,7 +211,7 @@
 
 <header>
   <h1>Greenpeace PT — Validador de Leads</h1>
-  <span class="stamp">PT · v1.0.0</span>
+  <span class="stamp">PT · v1.1.0</span>
   <span class="masthead-note">Os ficheiros não saem deste computador.</span>
 </header>
 
@@ -243,7 +243,7 @@
    1. CONFIGURATION  —  edit this section to change the rules
    ========================================================================== */
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 
 const RESPONSE_CODES = [
   "Interessado - Interessado com sucesso",
@@ -333,8 +333,10 @@ const MSG = {
   iban:        "IBAN inválido. Deve começar por PT50 e ter 25 caracteres.",
   ibanCase:    "O IBAN está certo mas as letras PT têm de estar em MAIÚSCULAS. O Salesforce rejeita minúsculas.",
   postcode:    "Código postal inválido. Formato: 0000-000.",
-  phone:       "Número inválido. Fixo começa por 2, telemóvel por 9. Ex: 912345678.",
-  mobile:      "Telemóvel inválido. Ex: 912345678.",
+  phone:            "Número de telefone fixo inválido. Deve começar por 2 e ter 9 dígitos. Ex: 212345678.",
+  phoneIsMobile:    "Isto é um telemóvel. Nesta coluna só entram números fixos — passe-o para a coluna MOBILEPHONE.",
+  mobile:           "Telemóvel inválido. Deve começar por 91, 92, 93 ou 96. Ex: 912345678.",
+  mobileIsLandline: "Isto é um número fixo. Nesta coluna só entram telemóveis — passe-o para a coluna PHONE.",
   email:       "Endereço de email inválido.",
   bool:        "Só são aceites os valores 1/0, TRUE/FALSE ou VERDADEIRO/FALSO.",
   amount:      "Montante inválido. Tem de ser maior que zero.",
@@ -416,9 +418,16 @@ function ibanWrongCase(v){
   return ibanChecksum(s.toUpperCase());
 }
 
+// Portuguese numbering plan: geographic landlines start with 2, mobiles with
+// 91/92/93/96. The 30x range is nomadic VoIP — not a mobile, so it is accepted in
+// PHONE. Each field rejects the other kind explicitly, so the agent is told to move
+// the number rather than just that it is "invalid".
+// Unlike the NIF, the mobile prefix list is a deliberate whitelist: a wrong phone
+// number is the costliest error in a lead file, so catching typos is worth the risk
+// of having to add a prefix here if ANACOM ever allocates a new one.
 const isValidPostcode = v => /^\d{4}-\d{3}$/.test(String(v).trim());
-const isValidPhone    = v => /^[239]\d{8}$/.test(String(v).trim());
-const isValidMobile   = v => /^9[1236]\d{7}$/.test(String(v).trim());
+const isLandline      = v => /^(2\d{8}|30\d{7})$/.test(String(v).trim());
+const isMobile        = v => /^9[1236]\d{7}$/.test(String(v).trim());
 const isValidEmail    = v => /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(String(v).trim());
 
 const TRUTHY = ["1","true","verdadeiro","sim"];
@@ -510,8 +519,14 @@ function validateRow(r){
     const m = matchExact(clean(r.PAIS), [COUNTRY_CODE]);   // PAIS is always required
     if(!m.ok) err("PAIS", m.near ? `${MSG.spelling} "${COUNTRY_CODE}"` : MSG.countryCode);
   }
-  if(!isBlank(r.PHONE) && !isValidPhone(r.PHONE)) err("PHONE", MSG.phone);
-  if(!isBlank(r.MOBILEPHONE) && !isValidMobile(r.MOBILEPHONE)) err("MOBILEPHONE", MSG.mobile);
+  if(!isBlank(r.PHONE)){
+    if(isMobile(r.PHONE))         err("PHONE", MSG.phoneIsMobile);
+    else if(!isLandline(r.PHONE)) err("PHONE", MSG.phone);
+  }
+  if(!isBlank(r.MOBILEPHONE)){
+    if(isLandline(r.MOBILEPHONE))      err("MOBILEPHONE", MSG.mobileIsLandline);
+    else if(!isMobile(r.MOBILEPHONE))  err("MOBILEPHONE", MSG.mobile);
+  }
   if(!isBlank(r.EMAIL) && !isValidEmail(r.EMAIL)) err("EMAIL", MSG.email);
 
   ["MAILOK","EMAILOK","SMSOK","PHONEOK","PERMITGOVTAXESSENT","REVCREATECASE"]

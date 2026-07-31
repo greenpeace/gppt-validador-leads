@@ -5,7 +5,7 @@ files before sending them for Salesforce ingestion.
 Development based on our [existing validator for Spain](https://colabora.greenpeace.es/validador-nuevas-tipificaciones/)
 by [Osvaldo Gago](https://github.com/osvik).
 
-**Live:** https://USERNAME.github.io/REPO/
+**Live:** https://greenpeace.github.io/gppt-validador-leads/
 
 ## What it is
 
@@ -28,7 +28,9 @@ Notable differences from the Spanish original:
 - NIF (9 digits, mod-11 check digit) instead of DNI/NIE
 - IBAN `PT` + 23 digits, with a real mod-97 checksum; the `PT` prefix must be uppercase
 - Postcode `0000-000` instead of 5 digits
-- Portuguese phone ranges (landline `2…`, mobile `9[1236]…`)
+- Portuguese phone ranges, with the two columns mutually exclusive: `PHONE` takes
+  landlines (`2…`, plus `30…` nomadic VoIP) and `MOBILEPHONE` takes mobiles
+  (`91/92/93/96`). A number in the wrong column is an error naming the right one.
 - 20 Salesforce districts — note `Azores` in English, every other value in Portuguese
 - Positive outcome is any `CIERREDESC` starting with `Interessado`
 - No donation flow: `1st payment Amount` and `Transaction Payment Method` must be empty
