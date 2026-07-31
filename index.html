@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Greenpeace PT — Validador de Leads</title>
+<style>
+  :root{
+    /* Greenpeace palette. The #66CC00 green is the brand colour, reserved for the
+       masthead rule and the "no errors" state. Dark green for UI components,
+       action yellow for warnings, red for errors, beige for the background. */
+    --paper:#F7F4EC;
+    --card:#FFFFFF;
+    --ink:#141614;
+    --ink-soft:#5C625A;
+    --rule:#D5D1C2;
+    --rule-soft:#E9E5D9;
+    --brand:#66CC00;
+    --brand-dark:#1C4A2A;
+    --fail:#B3261E;
+    --fail-bg:#FBECEA;
+    --warn:#7A5A16;
+    --warn-mark:#FFD204;
+    --warn-bg:#FDF6E0;
+    --pass:#2F6B34;
+    --pass-bg:#EFF7E4;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, monospace;
+    --ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:var(--ui);
+    font-size:15px;
+    line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:0 24px 80px}
+
+  /* ---- masthead ---- */
+  header{
+    border-bottom:3px solid var(--brand);
+    padding:22px 0 14px;
+    margin-bottom:28px;
+    display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;
+  }
+  h1{
+    font-family:var(--mono);
+    font-size:15px;font-weight:600;
+    letter-spacing:.16em;text-transform:uppercase;
+    margin:0;
+  }
+  .stamp{
+    font-family:var(--mono);font-size:11px;
+    letter-spacing:.1em;color:var(--ink-soft);
+    border:1px solid var(--rule);border-radius:2px;
+    padding:2px 7px;
+  }
+  .masthead-note{
+    font-size:12.5px;color:var(--ink-soft);margin-left:auto;
+  }
+
+  /* ---- drop zone ---- */
+  #drop{
+    border:1.5px dashed var(--rule);
+    background:var(--card);
+    border-radius:3px;
+    padding:44px 24px;
+    text-align:center;
+    cursor:pointer;
+    transition:border-color .15s, background .15s;
+  }
+  #drop:hover,#drop.hot{border-color:var(--brand-dark);background:#fff}
+  #drop:focus-visible{outline:2px solid var(--brand-dark);outline-offset:3px}
+  #drop h2{
+    font-family:var(--mono);font-size:13px;font-weight:600;
+    letter-spacing:.1em;text-transform:uppercase;margin:0 0 6px;
+  }
+  #drop p{margin:0;color:var(--ink-soft);font-size:13.5px}
+
+  /* ---- verdict banner ---- */
+  .verdict{
+    display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+    padding:16px 18px;border-radius:3px;margin:26px 0 22px;
+    border-left:4px solid;
+  }
+  .verdict.ok{background:var(--pass-bg);border-color:var(--brand);color:var(--pass)}
+  .verdict.bad{background:var(--fail-bg);border-color:var(--fail);color:var(--fail)}
+  .verdict .big{
+    font-family:var(--mono);font-size:22px;font-weight:600;letter-spacing:-.01em;
+  }
+  .verdict .txt{font-size:14px}
+  .verdict .txt strong{font-weight:600}
+
+  /* ---- layout ---- */
+  /* cartões de erro à esquerda (largura livre), resumo à direita (fixo) */
+  .cols{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:26px;align-items:start}
+  .cols > *{min-width:0}
+  @media(max-width:860px){.cols{grid-template-columns:1fr}}
+
+  .rail{
+    background:var(--card);border:1px solid var(--rule-soft);
+    border-radius:3px;padding:16px;position:sticky;top:16px;
+  }
+  @media(max-width:860px){.rail{position:static}}
+  .rail h3{
+    font-family:var(--mono);font-size:11px;font-weight:600;
+    letter-spacing:.12em;text-transform:uppercase;
+    color:var(--ink-soft);margin:0 0 12px;
+    padding-bottom:8px;border-bottom:1px solid var(--rule-soft);
+  }
+  .tally{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:13px;border-bottom:1px solid var(--rule-soft)}
+  .tally:last-child{border-bottom:0}
+  .tally .f{font-family:var(--mono);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tally .n{font-family:var(--mono);font-weight:600;color:var(--fail);flex:0 0 auto}
+  .tally.w .n{color:var(--warn)}
+  .meta{font-size:12px;color:var(--ink-soft);line-height:1.7}
+  .meta code{font-family:var(--mono);font-size:11.5px}
+
+  /* ---- row cards ---- */
+  .row-card{
+    background:var(--card);border:1px solid var(--rule-soft);
+    border-radius:3px;margin-bottom:12px;overflow:hidden;
+  }
+  .row-head{
+    display:flex;align-items:center;gap:12px;
+    padding:9px 14px;background:#FAFBF9;
+    border-bottom:1px solid var(--rule-soft);
+  }
+  .linenum{
+    font-family:var(--mono);font-size:12px;font-weight:600;
+    letter-spacing:.06em;color:var(--ink);
+  }
+  .rowmeta{font-size:12px;color:var(--ink-soft);margin-left:auto;font-family:var(--mono)}
+  .issue{
+    display:grid;grid-template-columns:minmax(150px,190px) minmax(0,1fr);gap:16px;
+    padding:11px 14px 11px 11px;border-bottom:1px solid var(--rule-soft);
+    font-size:13.5px;border-left:3px solid transparent;
+  }
+  .issue:last-child{border-bottom:0}
+  .issue.e{border-left-color:var(--fail)}
+  .issue.w{border-left-color:var(--warn-mark);background:#FDFAF0}
+  @media(max-width:640px){.issue{grid-template-columns:1fr;gap:3px}}
+  .issue .col{
+    font-family:var(--mono);font-size:12px;font-weight:600;
+    letter-spacing:.03em;padding-top:1px;
+    overflow-wrap:anywhere;
+  }
+  .issue.e .col{color:var(--fail)}
+  .issue.w .col{color:var(--warn)}
+  .issue .msg{color:var(--ink);overflow-wrap:anywhere}
+  .val{
+    display:inline-block;
+    font-family:var(--mono);font-size:12px;
+    background:var(--fail-bg);color:var(--fail);
+    padding:1px 5px;border-radius:2px;margin-top:2px;
+    overflow-wrap:anywhere;
+  }
+  .issue.w .val{background:var(--warn-bg);color:var(--warn)}
+  .val.empty{font-style:italic;opacity:.75}
+
+  /* ---- buttons ---- */
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin:22px 0 0}
+  button{
+    font-family:var(--mono);font-size:12px;font-weight:600;
+    letter-spacing:.08em;text-transform:uppercase;
+    padding:9px 16px;border-radius:2px;cursor:pointer;
+    border:1px solid var(--brand-dark);background:var(--brand-dark);color:#fff;
+  }
+  button.ghost{background:transparent;color:var(--brand-dark)}
+  button:hover{opacity:.85}
+  button:focus-visible{outline:2px solid var(--brand-dark);outline-offset:2px}
+  .hidden{display:none}
+  .notice{
+    background:var(--warn-bg);border-left:3px solid var(--warn-mark);
+    color:var(--warn);padding:10px 14px;border-radius:2px;
+    font-size:13px;margin-bottom:16px;
+  }
+
+  /* ---- rodapé de ajuda ---- */
+  .help{
+    margin-top:56px;padding-top:20px;
+    border-top:1px solid var(--rule);
+  }
+  .help h3{
+    font-family:var(--mono);font-size:11px;font-weight:600;
+    letter-spacing:.14em;text-transform:uppercase;
+    color:var(--ink-soft);margin:0 0 4px;
+  }
+  .help h4{
+    font-size:14px;font-weight:600;margin:0 0 6px;color:var(--ink);
+  }
+  .help p{
+    font-size:13px;color:var(--ink-soft);margin:0 0 10px;max-width:62ch;line-height:1.6;
+  }
+  .help ul{
+    list-style:none;margin:0;padding:0;
+    display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;
+  }
+  .help a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
+  .help a:hover{opacity:.65}
+  .help a:focus-visible{outline:2px solid var(--brand-dark);outline-offset:2px}
+  .help .rec{color:var(--ink-soft);font-size:12px}
+  @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>Greenpeace PT — Validador de Leads</h1>
+  <span class="stamp">PT · v1.0.0</span>
+  <span class="masthead-note">Os ficheiros não saem deste computador.</span>
+</header>
+
+<div id="drop" tabindex="0" role="button" aria-label="Escolher ficheiro CSV">
+  <h2>Arraste o ficheiro CSV para aqui</h2>
+  <p>ou clique para escolher · o ficheiro é verificado localmente, sem ligação à internet</p>
+</div>
+<input type="file" id="file" accept=".csv,text/csv" class="hidden">
+
+<div id="out"></div>
+
+<footer class="help">
+  <h3>Ajuda</h3>
+  <h4>Como converter tabelas para o formato CSV</h4>
+  <p>Se a aplicação de gestão de dados de chamadas não exportar as tabelas em formato
+     CSV, é necessário convertê-las com um destes programas:</p>
+  <ul>
+    <li><a href="https://colabora.greenpeace.es/validador-nuevas-tipificaciones/help/csv-export-libre.html" target="_blank" rel="noopener noreferrer">OpenOffice ou LibreOffice</a> <span class="rec">(recomendado)</span></li>
+    <li><a href="https://colabora.greenpeace.es/validador-nuevas-tipificaciones/help/csv-export-excell.html" target="_blank" rel="noopener noreferrer">Excel</a></li>
+    <li><a href="https://colabora.greenpeace.es/validador-nuevas-tipificaciones/help/csv-export-google-docs.html" target="_blank" rel="noopener noreferrer">Google Docs</a></li>
+    <li><a href="https://colabora.greenpeace.es/validador-nuevas-tipificaciones/help/csv-export-numbers.html" target="_blank" rel="noopener noreferrer">Apple iWork Numbers</a></li>
+  </ul>
+</footer>
+
+</div>
+
+<script>
+/* ==========================================================================
+   1. CONFIGURATION  —  edit this section to change the rules
+   ========================================================================== */
+
+const VERSION = "1.0.0";
+
+const RESPONSE_CODES = [
+  "Interessado - Interessado com sucesso",
+  "Sem contacto - Excesso tentativas",
+  "Sem contacto - Ausente do país",
+  "Sem contacto - Indisponível para a ação",
+  "Sem contacto - Número de telefone errado",
+  "Sem contacto - Menor de idade",
+  "Não decisor - Falecido",
+  "Não decisor - Não aceita gravação",
+  "Não decisor - Não quer contacto",
+  "Não decisor - Pedir esquecimento",
+  "Não decisor - Recusa a chamada",
+  "Não interessado - Colabora com outras ONG",
+  "Não interessado - Incerteza",
+  "Não interessado - Motivos financeiros",
+  "Não interessado - Motivos financeiros - reformado",
+  "Não interessado - Motivos financeiros - desempregado",
+  "Não interessado - Motivos financeiros - estudantes",
+  "Não interessado - Prefere donativos pontuais",
+  "Não interessado - Não faz débito direto",
+  "Não interessado - Quer colaborar de outra forma",
+  "Não interessado - Já é doador regular",
+  "Não interessado - Discordância com a ONG",
+  "Não interessado - Motivos de saúde"
+];
+
+// A positive outcome triggers the cross-field block.
+const isPositiveOutcome = v => compareKey(v).startsWith("interessado");
+
+// Official Salesforce list, tied to the Country/State Codes: any other value blocks
+// the import. Note "Azores" in English — every other entry is in Portuguese.
+const DISTRICTS = ["Azores","Aveiro","Beja","Braga","Bragança","Castelo Branco","Coimbra",
+  "Évora","Faro","Guarda","Viseu","Leiria","Lisboa","Setúbal","Portalegre","Porto",
+  "Santarém","Viana do Castelo","Vila Real","Madeira"];
+
+// Predictable misspellings -> official spelling. "Açores" is the likeliest of all,
+// being the only entry on the list written in English.
+const DISTRICT_ALIASES = {
+  "acores":"Azores", "ilhas dos acores":"Azores", "regiao autonoma dos acores":"Azores",
+  "lisbon":"Lisboa", "lisboa capital":"Lisboa", "oporto":"Porto",
+  "madeira island":"Madeira", "regiao autonoma da madeira":"Madeira"
+};
+
+const SOURCES     = ["Telemarketing","DD","IT","Reactivación","TV","SPTC","TMK"];
+const GENDERS     = ["Female","Male","Other Options","MALE","FEMALE","OTHER OPTIONS",""];
+const FREQUENCIES = ["1","2","4","12"];   // 0 dropped: no donation flow in PT
+
+const COUNTRY_NAME = "Portugal";
+const COUNTRY_CODE = "PT";
+
+// No donation flow in PT: these columns must always be empty.
+// Set to false if one-off donations are introduced.
+const NO_DONATION_FLOW = true;
+
+// Warn about leading/trailing spaces. Off by default: the validator already ignores
+// spaces in every comparison and Salesforce strips them on import, so the warning
+// is not actionable. Turn on only if spaces are ever seen reaching the CRM.
+const WARN_WHITESPACE = false;
+
+// Allowed window for "Donation Start Date". The day must always be 01 and the date
+// can never fall before next month. Only the upper bound changes:
+//   "12-months"     -> 12 months from next month (constant window)
+//   "calendar-year" -> up to 01/12 of next year, reproducing the Spanish rule, where
+//                      the window ranges from 23 months in January to 12 in December
+const START_DATE_WINDOW = "12-months";
+
+const COLUMNS = ["DCAMPAIGNMEMBERID","DINCOMPLETE","DPROCESSNAME","DACTIONTYPE",
+  "DACTIONTYPESUCCESS","REgGivingStatus","LeadStatus","DLEADID","DSOURCEADICIONALPARATMK",
+  "Amount","TransactionsperYear","CURRENTPAYMENTMETHOD","SIGNUPDATE","1st payment Amount",
+  "Transaction Payment Method","AccountName","IBAN","DIDDECAMPANA","Gender","DNI","FirstName",
+  "LastName","Birthdate","Street","PostalCode","City","Province","DCOUNTRY","PHONE","MOBILEPHONE",
+  "EMAIL","MAILOK","EMAILOK","SMSOK","PHONEOK","PERMITGOVTAXESSENT","CommunicationPreferenceNotes",
+  "REVCREATECASE","CASEDESCRIPTION","CIERREDESC","RDATE","ID","PAIS","Donation Start Date",
+  "Facturacion TMK"];
+
+// All agent-facing text. Portuguese by design — the interface is for the agency.
+const MSG = {
+  empty:       "Campo obrigatório sem preenchimento.",
+  notEmpty:    "Este campo tem de estar vazio.",
+  notInList:   "Valor não permitido.",
+  length:      "O comprimento do campo não está correto.",
+  date:        "Data inválida. Use dd/mm/aaaa.",
+  future:      "A data não pode ser posterior a hoje.",
+  dayMustBe01: "O dia tem de ser 01.",
+  nif:         "NIF inválido (9 dígitos, dígito de controlo não confere).",
+  iban:        "IBAN inválido. Deve começar por PT50 e ter 25 caracteres.",
+  ibanCase:    "O IBAN está certo mas as letras PT têm de estar em MAIÚSCULAS. O Salesforce rejeita minúsculas.",
+  postcode:    "Código postal inválido. Formato: 0000-000.",
+  phone:       "Número inválido. Fixo começa por 2, telemóvel por 9. Ex: 912345678.",
+  mobile:      "Telemóvel inválido. Ex: 912345678.",
+  email:       "Endereço de email inválido.",
+  bool:        "Só são aceites os valores 1/0, TRUE/FALSE ou VERDADEIRO/FALSO.",
+  amount:      "Montante inválido. Tem de ser maior que zero.",
+  country:     `O campo tem de ser "${COUNTRY_NAME}".`,
+  countryCode: `O campo tem de ser "${COUNTRY_CODE}".`,
+  spelling:    "Valor reconhecido mas mal escrito. O Salesforce bloqueia a importação. Escreva exatamente:",
+  comma:       "Não são permitidas vírgulas nos valores, nem entre aspas. Retire a vírgula.",
+  whitespace:  "Tem espaços no início ou no fim — serão importados tal como estão."
+};
+
+/* ==========================================================================
+   2. VALIDATORS
+   ========================================================================== */
+
+// Normalises dashes and non-breaking spaces — avoids false errors from Excel.
+function clean(s){
+  return String(s ?? "")
+    .replace(/[\u2010-\u2015\u2212]/g,"-")
+    .replace(/[\u00A0\u202F]/g," ")
+    .trim();
+}
+const compareKey = s => clean(s).toLowerCase();
+const isBlank    = v => String(v ?? "").trim() === "";
+
+// Fields tied to the Salesforce Country/State Codes.
+// Case is not significant ("Viana Do Castelo" = "Viana do Castelo"), but accents are:
+// "Santarem" and "Santarém" are different strings and may not match.
+// If Salesforce turns out to ignore accents too, swap stripAccents() for lower()
+// in the lookup below and the warning goes away.
+const stripAccents = s => compareKey(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+const lower        = s => String(s ?? "").trim().toLocaleLowerCase("pt");
+
+function matchExact(value, list){
+  if(list.some(x => lower(x) === lower(value))) return {ok:true};
+  return {ok:false, near: list.find(x => stripAccents(x) === stripAccents(value))};
+}
+
+// NIF: 9 digits plus a mod-11 check digit.
+// The leading digit is deliberately not validated. Ranges are exhausted and opened
+// over time — range 3 (individuals) only began in 2019, and Decreto-Lei 14/2013
+// allows a first digit from 1 to 4 — so a fixed prefix list goes stale and starts
+// rejecting valid numbers. For reference: 1-3 individuals, 45 non-residents,
+// 5 companies, 6 public bodies, 70/71/72/74/75/77/78/79 estates and funds,
+// 9 provisional.
+function isValidNif(n){
+  n = String(n).trim();
+  if(!/^\d{9}$/.test(n)) return false;
+  let total = 0;
+  for(let i=0;i<8;i++) total += Number(n[i]) * (9-i);
+  let check = 11 - (total % 11);
+  if(check >= 10) check = 0;
+  return check === Number(n[8]);
+}
+
+// The international mod-97 checksum is case-insensitive, but Salesforce rejects the
+// IBAN when the country prefix arrives in lowercase. So validation does NOT normalise
+// case: "pt50…" fails even with a correct checksum. A Portuguese IBAN is always
+// PT + 23 digits, so there are no letters in the body.
+function ibanChecksum(s){
+  const rotated = s.slice(4) + s.slice(0,4);
+  let rem = 0;
+  for(const ch of rotated){
+    const digits = parseInt(ch,36).toString();
+    for(const x of digits) rem = (rem*10 + Number(x)) % 97;
+  }
+  return rem === 1;
+}
+
+function isValidIban(v){
+  const s = String(v).replace(/[\s-]/g,"");
+  if(!/^PT\d{23}$/.test(s)) return false;
+  return ibanChecksum(s);
+}
+
+// Separates "right IBAN, wrong casing" from "wrong IBAN", to give the right message.
+function ibanWrongCase(v){
+  const s = String(v).replace(/[\s-]/g,"");
+  if(!/^pt\d{23}$/i.test(s) || /^PT/.test(s)) return false;
+  return ibanChecksum(s.toUpperCase());
+}
+
+const isValidPostcode = v => /^\d{4}-\d{3}$/.test(String(v).trim());
+const isValidPhone    = v => /^[239]\d{8}$/.test(String(v).trim());
+const isValidMobile   = v => /^9[1236]\d{7}$/.test(String(v).trim());
+const isValidEmail    = v => /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(String(v).trim());
+
+const TRUTHY = ["1","true","verdadeiro","sim"];
+const FALSY  = ["0","false","falso","nao","não"];
+const isValidBool = v => TRUTHY.includes(compareKey(v)) || FALSY.includes(compareKey(v));
+const isTrue      = v => TRUTHY.includes(compareKey(v));
+
+function parseDate(v){
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(v).trim());
+  if(!m) return null;
+  const [,d,mo,y] = m.map(Number);
+  const dt = new Date(y, mo-1, d);
+  if(dt.getFullYear()!==y || dt.getMonth()!==mo-1 || dt.getDate()!==d) return null;
+  return {dt, day:m[1], month:mo, year:y};
+}
+
+function notFuture(dt){
+  const endOfToday = new Date(); endOfToday.setHours(23,59,59,999);
+  return dt <= endOfToday;   // today counts as valid
+}
+
+const isValidAmount = v => { const n = Number(String(v).replace(",",".")); return isFinite(n) && n > 0; };
+
+const fmtDate = d => `01/${String(d.getMonth()+1).padStart(2,"0")}/${d.getFullYear()}`;
+
+// Bounds of the "Donation Start Date" window, relative to today.
+function startDateBounds(today = new Date()){
+  const min = new Date(today.getFullYear(), today.getMonth()+1, 1);
+  const max = START_DATE_WINDOW === "calendar-year"
+    ? new Date(today.getFullYear()+1, 11, 1)          // 01/12 of next year
+    : new Date(today.getFullYear(), today.getMonth()+12, 1);
+  return {min, max};
+}
+
+/* ==========================================================================
+   3. ENGINE
+   ========================================================================== */
+
+function validateRow(r){
+  const issues = [];
+  const err  = (col,msg,val) => issues.push({t:"e",col,msg,val:val!==undefined?val:r[col]});
+  const warn = (col,msg,val) => issues.push({t:"w",col,msg,val:val!==undefined?val:r[col]});
+
+  const required    = (col)   => { if(isBlank(r[col])){ err(col,MSG.empty); return false; } return true; };
+  const sfId        = (col)   => { if(required(col) && clean(r[col]).length !== 18) err(col,MSG.length); };
+  const maxLen      = (col,n) => { if(!isBlank(r[col]) && String(r[col]).length > n) err(col,MSG.length); };
+  const mustBeEmpty = (col)   => { if(!isBlank(r[col])) err(col,MSG.notEmpty); };
+
+  const optionalDate = (col) => {
+    if(isBlank(r[col])) return null;
+    const d = parseDate(r[col]);
+    if(!d){ err(col,MSG.date); return null; }
+    if(!notFuture(d.dt)) err(col,MSG.future);
+    return d;
+  };
+
+  // --- identifiers ---
+  sfId("DCAMPAIGNMEMBERID"); sfId("DLEADID"); sfId("DIDDECAMPANA");
+
+  if(required("DINCOMPLETE") && !isTrue(r.DINCOMPLETE)) err("DINCOMPLETE", MSG.bool);
+  if(required("DACTIONTYPESUCCESS") && !isTrue(r.DACTIONTYPESUCCESS)) err("DACTIONTYPESUCCESS", MSG.bool);
+  if(required("DPROCESSNAME") && clean(r.DPROCESSNAME) !== "TFRImport") err("DPROCESSNAME", MSG.notInList);
+  mustBeEmpty("DACTIONTYPE");
+
+  if(required("DSOURCEADICIONALPARATMK") && !SOURCES.some(s=>compareKey(s)===compareKey(r.DSOURCEADICIONALPARATMK)))
+    err("DSOURCEADICIONALPARATMK", MSG.notInList);
+
+  // --- contact ---
+  required("FirstName"); required("LastName");
+  if(!GENDERS.some(g=>compareKey(g)===compareKey(r.Gender))) err("Gender", MSG.notInList);
+  if(!isBlank(r.DNI) && !isValidNif(r.DNI)) err("DNI", MSG.nif);
+  optionalDate("Birthdate");
+  maxLen("Street",250); maxLen("City",250); maxLen("CommunicationPreferenceNotes",250);
+  if(!isBlank(r.PostalCode) && !isValidPostcode(r.PostalCode)) err("PostalCode", MSG.postcode);
+
+  if(!isBlank(r.Province)){
+    const value = clean(r.Province);
+    const m = matchExact(value, DISTRICTS);
+    if(!m.ok){
+      const suggestion = m.near || DISTRICT_ALIASES[stripAccents(value)];
+      err("Province", suggestion ? `${MSG.spelling} "${suggestion}"` : MSG.notInList);
+    }
+  }
+  if(required("DCOUNTRY")){
+    const m = matchExact(clean(r.DCOUNTRY), [COUNTRY_NAME]);
+    if(!m.ok) err("DCOUNTRY", m.near ? `${MSG.spelling} "${COUNTRY_NAME}"` : MSG.country);
+  }
+  {
+    const m = matchExact(clean(r.PAIS), [COUNTRY_CODE]);   // PAIS is always required
+    if(!m.ok) err("PAIS", m.near ? `${MSG.spelling} "${COUNTRY_CODE}"` : MSG.countryCode);
+  }
+  if(!isBlank(r.PHONE) && !isValidPhone(r.PHONE)) err("PHONE", MSG.phone);
+  if(!isBlank(r.MOBILEPHONE) && !isValidMobile(r.MOBILEPHONE)) err("MOBILEPHONE", MSG.mobile);
+  if(!isBlank(r.EMAIL) && !isValidEmail(r.EMAIL)) err("EMAIL", MSG.email);
+
+  ["MAILOK","EMAILOK","SMSOK","PHONEOK","PERMITGOVTAXESSENT","REVCREATECASE"]
+    .forEach(col => { if(!isValidBool(r[col])) err(col, MSG.bool); });
+
+  // --- regular giving ---
+  if(!isBlank(r.Amount) && !isValidAmount(r.Amount)) err("Amount", MSG.amount);
+  if(!isBlank(r.TransactionsperYear) && !FREQUENCIES.includes(clean(r.TransactionsperYear)))
+    err("TransactionsperYear", MSG.notInList);
+  if(!isBlank(r.CURRENTPAYMENTMETHOD) && clean(r.CURRENTPAYMENTMETHOD) !== "Direct Debit")
+    err("CURRENTPAYMENTMETHOD", MSG.notInList);
+  optionalDate("SIGNUPDATE");
+  maxLen("AccountName",250);
+  if(!isBlank(r.IBAN)){
+    if(ibanWrongCase(r.IBAN)) err("IBAN", MSG.ibanCase);
+    else if(!isValidIban(r.IBAN)) err("IBAN", MSG.iban);
+  }
+
+  if(NO_DONATION_FLOW){
+    mustBeEmpty("1st payment Amount");
+    mustBeEmpty("Transaction Payment Method");
+  }
+
+  // Donation Start Date: day 01, never before next month, upper bound per START_DATE_WINDOW.
+  if(!isBlank(r["Donation Start Date"])){
+    const d = parseDate(r["Donation Start Date"]);
+    if(!d) err("Donation Start Date", MSG.date);
+    else {
+      const {min, max} = startDateBounds();
+      if(d.day !== "01") err("Donation Start Date", MSG.dayMustBe01);
+      if(d.dt < min)      err("Donation Start Date", `Demasiado cedo. A data mais próxima permitida é ${fmtDate(min)}.`);
+      else if(d.dt > max) err("Donation Start Date", `Demasiado tarde. A data mais distante permitida é ${fmtDate(max)}.`);
+    }
+  }
+
+  // Facturacion TMK: required, day 01.
+  if(required("Facturacion TMK")){
+    const d = parseDate(r["Facturacion TMK"]);
+    if(!d) err("Facturacion TMK", MSG.date);
+    else if(d.day !== "01") err("Facturacion TMK", MSG.dayMustBe01);
+  }
+
+  // --- call response ---
+  const codeKnown = !isBlank(r.CIERREDESC) && RESPONSE_CODES.some(x=>compareKey(x)===compareKey(r.CIERREDESC));
+  if(isBlank(r.CIERREDESC)) err("CIERREDESC", MSG.empty);
+  else if(!codeKnown) err("CIERREDESC", MSG.notInList);
+
+  if(required("RDATE")){
+    const d = parseDate(r.RDATE);
+    if(!d) err("RDATE", MSG.date);
+    else if(!notFuture(d.dt)) err("RDATE", MSG.future);
+  }
+
+  // --- cross-field checks, only once CIERREDESC is recognised ---
+  if(codeKnown){
+    if(isPositiveOutcome(r.CIERREDESC)){
+      const requireField = (col,phrase) => { if(isBlank(r[col])) err(col, `Resultado "Interessado": ${phrase}.`); };
+      if(clean(r.REgGivingStatus) !== "Pending") err("REgGivingStatus",'Resultado "Interessado": tem de ser "Pending".');
+      if(clean(r.LeadStatus) !== "Pending")      err("LeadStatus",'Resultado "Interessado": tem de ser "Pending".');
+      requireField("Amount","o montante é obrigatório");
+      if(isBlank(r.TransactionsperYear)) err("TransactionsperYear",'Resultado "Interessado": a frequência é obrigatória.');
+      if(clean(r.CURRENTPAYMENTMETHOD) !== "Direct Debit")
+        err("CURRENTPAYMENTMETHOD",'Resultado "Interessado": tem de ser "Direct Debit".');
+      requireField("SIGNUPDATE","a data de adesão é obrigatória");
+      requireField("AccountName","o titular da conta é obrigatório");
+      requireField("IBAN","o IBAN é obrigatório");
+    } else {
+      const mustBeBlank = (col) => { if(!isBlank(r[col])) err(col,"Resultado não positivo: este campo tem de estar vazio."); };
+      mustBeBlank("REgGivingStatus");
+      if(clean(r.LeadStatus) !== "Existing Lead")
+        err("LeadStatus",'Resultado não positivo: tem de ser "Existing Lead".');
+      ["Amount","TransactionsperYear","CURRENTPAYMENTMETHOD","SIGNUPDATE","AccountName","IBAN"].forEach(mustBeBlank);
+    }
+  }
+
+  // --- case creation ---
+  maxLen("CASEDESCRIPTION",250);
+  if(isValidBool(r.REVCREATECASE)){
+    if(isTrue(r.REVCREATECASE) && isBlank(r.CASEDESCRIPTION))
+      err("CASEDESCRIPTION","REVCREATECASE é verdadeiro: a descrição é obrigatória.");
+    if(!isTrue(r.REVCREATECASE) && !isBlank(r.CASEDESCRIPTION))
+      err("CASEDESCRIPTION","REVCREATECASE é falso: a descrição tem de estar vazia.");
+  }
+
+  // --- commas in values ---
+  // Process rule: no value may contain a comma, not even inside quotes.
+  for(const col of COLUMNS){
+    if(String(r[col] ?? "").includes(",")) err(col, MSG.comma);
+  }
+
+  // --- warnings ---
+  if(WARN_WHITESPACE){
+    for(const col of COLUMNS){
+      const v = r[col];
+      if(typeof v === "string" && v !== v.trim() && v.trim() !== "") warn(col, MSG.whitespace, `"${v}"`);
+    }
+  }
+
+  return issues;
+}
+
+/* ==========================================================================
+   4. FILE READING
+   ========================================================================== */
+
+// Portuguese Excel writes CSV with ";" by default. The delimiter is sniffed from the
+// header so the whole file isn't read as a single column.
+function detectDelimiter(txt){
+  const headerLine = (txt.split(/\r?\n/)[0] || "");
+  const count = d => headerLine.split(d).length - 1;
+  const candidates = [[",",count(",")], [";",count(";")], ["\t",count("\t")]];
+  candidates.sort((a,b) => b[1]-a[1]);
+  return candidates[0][1] > 0 ? candidates[0][0] : ",";
+}
+
+function parseCSV(txt, delim = ","){
+  const rows = [];
+  let field = "", row = [], inQuotes = false;
+  for(let i=0;i<txt.length;i++){
+    const c = txt[i];
+    if(inQuotes){
+      if(c === '"'){ if(txt[i+1] === '"'){ field += '"'; i++; } else inQuotes = false; }
+      else field += c;
+    } else if(c === '"') inQuotes = true;
+    else if(c === delim){ row.push(field); field = ""; }
+    else if(c === "\n"){ row.push(field); rows.push(row); row = []; field = ""; }
+    else if(c === "\r"){ /* ignored */ }
+    else field += c;
+  }
+  if(field !== "" || row.length){ row.push(field); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim() !== ""));
+}
+
+// A row with one field too many almost always carries an unescaped delimiter inside a
+// value. Every possible merge is tried and the one producing fewest errors wins: that
+// identifies the offending column and lets us show the reconstructed value.
+function findMergePoint(fields, header, idx, delim){
+  let best = null;
+  for(let k=0;k<fields.length-1;k++){
+    const merged = fields[k] + delim + fields[k+1];
+    const candidate = fields.slice(0,k).concat([merged], fields.slice(k+2));
+    const r = {}; COLUMNS.forEach(c => r[c] = candidate[idx[c]] ?? "");
+    const n = validateRow(r).filter(x => x.t === "e").length;
+    if(!best || n < best.n) best = {n, column: header[k], value: merged};
+  }
+  return best;
+}
+
+function decode(buf){
+  const bytes = new Uint8Array(buf);
+  const bom = bytes[0]===0xEF && bytes[1]===0xBB && bytes[2]===0xBF;
+  let txt = new TextDecoder("utf-8",{fatal:false}).decode(buf);
+  let cp1252 = false;
+  if(txt.includes("\uFFFD")){          // invalid UTF-8 bytes -> Excel saved as ANSI
+    txt = new TextDecoder("windows-1252").decode(buf);
+    cp1252 = true;
+  }
+  if(bom) txt = txt.replace(/^\uFEFF/,"");
+  return {txt, bom, cp1252};
+}
+
+/* ==========================================================================
+   5. INTERFACE
+   ========================================================================== */
+
+const out   = document.getElementById("out");
+const drop  = document.getElementById("drop");
+const input = document.getElementById("file");
+
+drop.addEventListener("click", ()=>input.click());
+drop.addEventListener("keydown", e=>{ if(e.key==="Enter"||e.key===" "){e.preventDefault();input.click();} });
+drop.addEventListener("dragover", e=>{e.preventDefault();drop.classList.add("hot");});
+drop.addEventListener("dragleave", ()=>drop.classList.remove("hot"));
+drop.addEventListener("drop", e=>{
+  e.preventDefault(); drop.classList.remove("hot");
+  if(e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]);
+});
+input.addEventListener("change", e=>{ if(e.target.files[0]) readFile(e.target.files[0]); });
+
+let reportText = "";
+
+function readFile(file){
+  const reader = new FileReader();
+  reader.onload = () => renderFile(file.name, decode(reader.result));
+  reader.readAsArrayBuffer(file);
+}
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+// Delimiter name as shown to the agent.
+const delimiterName = d => d === "\t" ? "tabulação" : d === ";" ? "ponto e vírgula" : "vírgula";
+
+function renderFile(fileName, {txt, bom, cp1252}){
+  const delim = detectDelimiter(txt);
+  const rows = parseCSV(txt, delim);
+  if(!rows.length){ out.innerHTML = `<div class="verdict bad"><span class="txt">O ficheiro está vazio.</span></div>`; return; }
+
+  const header = rows[0].map(h => h.trim());
+  const dataRows = rows.slice(1);
+
+  // header check
+  const missing = COLUMNS.filter(c => !header.some(h => compareKey(h)===compareKey(c)));
+  const unexpected = header.filter(h => !COLUMNS.some(c => compareKey(h)===compareKey(c)));
+  if(missing.length || unexpected.length){
+    out.innerHTML = `<div class="verdict bad">
+      <span class="big">Cabeçalho</span>
+      <span class="txt">As colunas do ficheiro não correspondem ao modelo esperado.</span></div>
+      ${missing.length?`<div class="notice"><strong>Colunas em falta (${missing.length}):</strong> ${esc(missing.join(", "))}</div>`:""}
+      ${unexpected.length?`<div class="notice"><strong>Colunas a mais (${unexpected.length}):</strong> ${esc(unexpected.join(", "))}</div>`:""}`;
+    return;
+  }
+
+  const idx = {}; COLUMNS.forEach(c => idx[c] = header.findIndex(h => compareKey(h)===compareKey(c)));
+
+  const results = [];
+  let nErrors = 0, nWarnings = 0, badRows = 0;
+  const tally = {};
+
+  dataRows.forEach((fields, i) => {
+    let issues;
+    if(fields.length !== header.length){
+      // Broken structure: the values are misaligned, so the field checks are skipped —
+      // they would only produce misleading errors in other columns.
+      if(fields.length > header.length){
+        const merge = fields.length === header.length + 1 ? findMergePoint(fields, header, idx, delim) : null;
+        issues = [{t:"e", col: merge ? merge.column : "LINHA",
+              msg: `A linha tem ${fields.length} campos em vez de ${header.length}. `
+                 + (merge ? `Há uma ${delimiterName(delim)} dentro do campo "${merge.column}", que parte a linha em duas colunas. `
+                          + `Retire a ${delimiterName(delim)} do valor.`
+                          : `Há ${fields.length-header.length} ${delimiterName(delim)}s dentro dos valores. `
+                          + `Retire-as dos campos onde aparecem.`),
+              val: merge ? merge.value : ""}];
+      } else {
+        issues = [{t:"e", col:"LINHA",
+              msg:`A linha tem ${fields.length} campos em vez de ${header.length}. Faltam campos — `
+                + `verifique se a linha ficou cortada ou se falta algum ${delimiterName(delim)}.`,
+              val:""}];
+      }
+    } else {
+      const r = {}; COLUMNS.forEach(c => r[c] = fields[idx[c]] ?? "");
+      issues = validateRow(r);
+    }
+    const errors = issues.filter(x=>x.t==="e");
+    nErrors += errors.length; nWarnings += issues.length - errors.length;
+    if(errors.length) badRows++;
+    issues.forEach(x => { tally[x.col] = tally[x.col] || {e:0,w:0}; tally[x.col][x.t]++; });
+    const r = {}; COLUMNS.forEach(c => r[c] = fields[idx[c]] ?? "");
+    if(issues.length) results.push({line:i+2, name:(r.FirstName||"")+" "+(r.LastName||""), issues});
+  });
+
+  // plain-text report
+  reportText = [
+    `Validador de Leads PT v${VERSION}`,
+    `Ficheiro: ${fileName}`,
+    `Data: ${new Date().toLocaleString("pt-PT")}`,
+    `Registos: ${dataRows.length} | Erros: ${nErrors} | Avisos: ${nWarnings}`, ""
+  ].concat(results.flatMap(row =>
+    [`Linha ${row.line} — ${row.name.trim()}`].concat(
+      row.issues.map(x => `  [${x.t==="e"?"ERRO":"AVISO"}] ${x.col}: ${x.msg} (${x.val||"vazio"})`)
+    ).concat("")
+  )).join("\n");
+
+  // render
+  const passed = nErrors === 0;
+  let html = `<div class="verdict ${passed?"ok":"bad"}">
+    <span class="big">${passed? "Pronto a enviar" : nErrors}</span>
+    <span class="txt">${passed
+      ? `<strong>${dataRows.length}</strong> registo(s) verificados, sem erros.`
+      : `erro(s) em <strong>${badRows}</strong> de <strong>${dataRows.length}</strong> registo(s). Corrija e valide outra vez.`}</span>
+  </div><div class="cols"><div>`;
+
+  if(!results.length){
+    html += `<div class="row-card"><div class="issue"><div class="col">—</div>
+      <div class="msg">Nada a corrigir. Pode enviar o ficheiro.</div></div></div>`;
+  }
+  for(const row of results){
+    html += `<div class="row-card"><div class="row-head">
+      <span class="linenum">LINHA ${row.line}</span>
+      <span class="rowmeta">${esc(row.name.trim()||"—")}</span></div>`;
+    for(const x of row.issues){
+      const v = String(x.val ?? "").trim();
+      html += `<div class="issue ${x.t}"><div class="col">${esc(x.col)}</div>
+        <div class="msg">${esc(x.msg)} <span class="val ${v?"":"empty"}">${v?esc(v):"vazio"}</span></div></div>`;
+    }
+    html += `</div>`;
+  }
+
+  html += `</div><div class="rail"><h3>Por coluna</h3>`;
+  const sorted = Object.entries(tally).sort((a,b)=>(b[1].e+b[1].w)-(a[1].e+a[1].w));
+  html += sorted.length ? sorted.map(([col,t])=>
+    `<div class="tally ${t.e?"":"w"}"><span class="f">${esc(col)}</span><span class="n">${t.e||t.w}</span></div>`
+  ).join("") : `<div class="meta">Sem ocorrências.</div>`;
+
+  html += `<h3 style="margin-top:18px">Ficheiro</h3><div class="meta">
+    <code>${esc(fileName)}</code><br>
+    ${dataRows.length} registo(s) · ${header.length} colunas<br>
+    Separador: <code>${delim === "\t" ? "tabulação" : delim}</code><br>
+    Codificação: <code>${cp1252?"Windows-1252":"UTF-8"}</code>${bom?" (BOM)":""}<br>
+    Validador <code>v${VERSION}</code></div>`;
+
+  if(cp1252) html = `<div class="notice">O ficheiro foi gravado em Windows-1252, não em UTF-8. Foi lido à mesma, mas para evitar problemas com acentos guarde como <strong>CSV UTF-8</strong> no Excel.</div>` + html;
+
+  html += `<div class="actions"><button onclick="downloadReport()">Guardar relatório</button>
+        <button class="ghost" onclick="location.reload()">Outro ficheiro</button></div></div></div>`;
+
+  out.innerHTML = html;
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+
+function downloadReport(){
+  const blob = new Blob([reportText],{type:"text/plain;charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "relatorio-validacao.txt";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+</script>
+</body>
+</html>
